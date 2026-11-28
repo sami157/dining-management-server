@@ -48,6 +48,7 @@ async function createIndexes() {
     monthlyFinalization,
     passwordRecoveryCodes,
     systemLogs,
+    mealSummaryDeliveryAttempts,
   } = await getCollections();
 
   if (!args.has('--critical-only')) {
@@ -71,6 +72,13 @@ async function createIndexes() {
     mealSchedules,
     { date: 1 },
     { name: 'uniq_mealSchedules_date' }
+  );
+
+  await ensureUniqueIndex(
+    'mealSummaryDeliveryAttempts.userId+targetDate unique',
+    mealSummaryDeliveryAttempts,
+    { userId: 1, targetDate: 1 },
+    { name: 'uniq_mealSummaryDeliveryAttempts_userId_targetDate' }
   );
 
   if (!args.has('--critical-only')) {

@@ -12,6 +12,7 @@ The backend API for the Dining Management application. It provides the Express A
 - Deposits, expenses, member balances, and meal-rate calculations
 - Monthly financial finalization and balance restoration when a finalization is undone
 - Temporary administrator-created password recovery codes
+- Opt-in next-day meal summary emails sent to each user's configured delivery address
 - MongoDB indexes and database maintenance scripts
 
 ## Technology
@@ -21,6 +22,7 @@ The backend API for the Dining Management application. It provides the Express A
 - MongoDB Node.js driver
 - Firebase Admin SDK
 - Luxon and date-fns
+- Nodemailer and React Email
 - CommonJS modules
 
 ## Project structure
@@ -44,6 +46,7 @@ The backend API for the Dining Management application. It provides the Express A
 | `/finance` | Deposits, expenses, balances, and monthly finalization |
 | `/auth` | Administrator recovery-code creation and password recovery |
 | `/stats` | Running meal-rate calculations |
+| `/notifications` | Public next-day meal summary email trigger |
 
 The health endpoint is `GET /` and returns a welcome message.
 
@@ -83,13 +86,14 @@ memberBalances
 monthlyFinalization
 systemLogs
 passwordRecoveryCodes
+mealSummaryDeliveryAttempts
 ```
 
 Monthly finalization calculates meal costs and the meal rate, applies mosque fees, updates member balances, and stores an audit record. Finalization requires an open month and uses a MongoDB transaction. The undo endpoint restores the recorded previous balances and removes the finalization record, provided no later month has already been finalized.
 
 ## Prerequisites
 
-- Node.js 18 or newer
+- Node.js 20.19.0 or newer
 - npm
 - A MongoDB deployment
 - A Firebase project with a service account
@@ -102,9 +106,13 @@ Create a `.env` file in this directory:
 PORT=5000
 MONGODB_URI=your-mongodb-connection-string
 FB_SERVICE_KEY=base64-encoded-firebase-service-account-json
+SMTP_HOST=gmail
+SMTP_USER=your-gmail-address
+SMTP_PASS=your-gmail-app-password
+SMTP_FROM_NAME="Township Dining App"
 ```
 
-`FB_SERVICE_KEY` must contain the Base64-encoded JSON service-account credentials expected by `config/firebaseAdmin.js`. Keep `.env` and `key.json` private; both are excluded by `.gitignore`.
+`FB_SERVICE_KEY` must contain the Base64-encoded JSON service-account credentials expected by `config/firebaseAdmin.js`. Email delivery currently supports Gmail: set `SMTP_HOST=gmail`, which Nodemailer maps to its Gmail service preset. `SMTP_USER` is the authenticated Gmail address and sender address, `SMTP_PASS` is its App Password, and `SMTP_FROM_NAME` is the display name. These four values are sufficient; no port, security mode, or separate From address is needed. Gmail App Passwords require 2-Step Verification, and Gmail may block sign-ins from unusual server locations. Keep `.env` and `key.json` private; both are excluded by `.gitignore`.
 
 ## Getting started
 
@@ -125,13 +133,13 @@ By default, the server listens on `http://localhost:5000`.
 
 ## Available scripts
 
-The package currently only contains the default placeholder test script:
+Run the built-in Node.js test suite:
 
 ```bash
 npm test
 ```
 
-There are no automated tests configured yet. Use `node index.js` or `npx nodemon index.js` to run the server locally.
+Use `node index.js` or `npx nodemon index.js` to run the server locally.
 
 ## Maintenance scripts
 
@@ -146,7 +154,7 @@ Review each script before running it against a production database.
 
 ## Deployment
 
-The included `vercel.json` configures the server as a Vercel Node function using `index.js`. Configure `PORT`, `MONGODB_URI`, and `FB_SERVICE_KEY` as deployment environment variables.
+The included `vercel.json` configures the server as a Vercel Node function using `index.js`. Deploy on Node.js 20.19.0 or newer and configure `PORT`, `MONGODB_URI`, `FB_SERVICE_KEY`, and all SMTP variables as deployment environment variables. SMTP credentials must be supplied before the email endpoint can send.
 
 ## Related frontend
 

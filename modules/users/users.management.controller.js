@@ -1,6 +1,10 @@
 const { ObjectId } = require('mongodb');
 const { getCollections, getMongoClient } = require('../../config/connectMongodb');
 const { applyMealDefaultPreference } = require('./meal-default.utils');
+const {
+  ProfileValidationError,
+  resolveMealSummaryEmailPreferences
+} = require('./emailPreferences.utils');
 
 const VALID_ROLES = ['admin', 'manager', 'member', 'moderator', 'staff', 'super_admin'];
 
@@ -25,6 +29,8 @@ const createUser = async (req, res) => {
       department: department || '',
       role: 'member',
       isActive: true,
+      mealSummaryEmail: '',
+      mealSummaryEmailOptIn: false,
       fixedDeposit: 0,
       mosqueFee: 0,
       createdAt: new Date(),
@@ -56,7 +62,13 @@ const getUserProfile = async (req, res) => {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    return res.status(200).json({ user });
+    return res.status(200).json({
+      user: {
+        ...user,
+        mealSummaryEmail: user.mealSummaryEmail || '',
+        mealSummaryEmailOptIn: user.mealSummaryEmailOptIn === true
+      }
+    });
 
   } catch (error) {
     console.error('Error fetching user profile:', error);
@@ -67,9 +79,27 @@ const getUserProfile = async (req, res) => {
 const updateUserProfile = async (req, res) => {
   try {
     const email = req.user?.email;
-    const { name, building, room, mobile, designation, department } = req.body;
+    const input = req.body || {};
+    const { name, building, room, mobile, designation, department } = input;
 
-    const updateData = { updatedAt: new Date() };
+    const { users } = await getCollections();
+    const currentUser = await users.findOne({ email });
+
+    if (!currentUser) {
+      return res.status(404).json({ error: 'User not found' });
+    }
+
+    let emailPreferences;
+    try {
+      emailPreferences = resolveMealSummaryEmailPreferences(currentUser, input);
+    } catch (error) {
+      if (error instanceof ProfileValidationError) {
+        return res.status(400).json({ error: error.message });
+      }
+      throw error;
+    }
+
+    const updateData = { ...emailPreferences, updatedAt: new Date() };
 
     if (name) updateData.name = name;
     if (building) updateData.building = building;
@@ -78,7 +108,6 @@ const updateUserProfile = async (req, res) => {
     if (designation !== undefined) updateData.designation = designation;
     if (department !== undefined) updateData.department = department;
 
-    const { users } = await getCollections();
     const result = await users.findOneAndUpdate(
       { email },
       { $set: updateData },

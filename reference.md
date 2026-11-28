@@ -73,6 +73,8 @@ interface User {
   role: Role;
   isActive: boolean;
   mealDefault?: boolean;
+  mealSummaryEmail: string;
+  mealSummaryEmailOptIn: boolean;
   fixedDeposit: number;
   mosqueFee: number;
   createdAt: string;
@@ -175,6 +177,7 @@ Common status codes:
 | `403` | Missing/invalid token, inactive user, or role denied |
 | `404` | Resource not found |
 | `500` | Server error |
+| `503` | A required service such as SMTP is not configured |
 
 ## Health
 
@@ -245,7 +248,7 @@ Response `200`:
 
 ### `PUT /users/profile`
 
-All fields are optional. Empty string values only persist for `designation` and `department`; other fields update only when truthy.
+All fields are optional. Empty string values only persist for `designation` and `department` and the meal-summary delivery email; other existing fields update only when truthy. `mealSummaryEmail` is a custom delivery address and never defaults to the login email. `mealSummaryEmailOptIn` defaults to `false`; enabling it requires a valid custom delivery address. Both values are returned by `GET /users/profile`.
 
 ```json
 {
@@ -254,9 +257,13 @@ All fields are optional. Empty string values only persist for `designation` and 
   "room": "101",
   "mobile": "01700000000",
   "designation": "Student",
-  "department": "CSE"
+  "department": "CSE",
+  "mealSummaryEmail": "member-summary@example.com",
+  "mealSummaryEmailOptIn": true
 }
 ```
+
+Set `mealSummaryEmailOptIn` to `false` to stop future summaries. A delivery address may be changed without verification. Invalid non-empty addresses are rejected with `400`.
 
 ### `PATCH /users/meal-default`
 
@@ -422,6 +429,31 @@ Response `200`:
 For an admin or super admin all-users request, `userId` is `null`. For a regular user request without `userId`, or an admin request with a selected `userId`, it contains the scoped user ID.
 
 Current meal actions are `meal_registered` and `meal_deregistered`. `source` is `self`, `other_user`, or `auto`; event-specific fields belong inside `payload` so future log types can use different payload structures.
+
+## Notifications
+
+| Method | Route | Auth | Purpose |
+| --- | --- | --- | --- |
+| `POST` | `/notifications/next-day-meal-summary` | No | Send the next-day meal summary to active users who opted in. |
+
+The request has no body or query parameters. No internal scheduler is configured; an external caller invokes the route when delivery should run. The target date is calculated once at request start as tomorrow in `Asia/Dhaka`, then matched using the UTC-midnight date key used by meal schedules and registrations. The endpoint uses each user's configured `mealSummaryEmail`; it does not fall back to the login email.
+
+Every message includes Breakfast, Lunch, and Dinner with availability/registration status, registered quantity, and menu. It states when a schedule is unpublished, a meal is unavailable, the day is a holiday, or the menu is not set.
+
+Response `200` contains counts only, including when some deliveries fail:
+
+```json
+{
+  "targetDate": "2026-11-29",
+  "attempted": 8,
+  "sent": 7,
+  "failed": 0,
+  "unknown": 1,
+  "skipped": 2
+}
+```
+
+Each user can be attempted at most once per target date. Repeat calls skip users with a recorded attempt, including failed or uncertain sends; `skipped` also includes invalid saved delivery addresses. `unknown` means the SMTP outcome could not be confirmed. `503` indicates missing SMTP configuration; `500` indicates a batch setup or data failure. Configure `SMTP_HOST=gmail`, `SMTP_USER`, `SMTP_PASS` (a Gmail App Password), and `SMTP_FROM_NAME` before use. Gmail App Passwords require 2-Step Verification. The authenticated `SMTP_USER` is the sender address; `SMTP_FROM_NAME` supplies its display name. The Gmail preset supplies the connection settings.
 
 ## Meals
 

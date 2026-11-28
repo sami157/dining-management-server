@@ -44,6 +44,7 @@ const getCollections = async () => {
         monthlyFinalization: db.collection('monthlyFinalization'),
         systemLogs: db.collection('systemLogs'),
         passwordRecoveryCodes: db.collection('passwordRecoveryCodes'),
+        mealSummaryDeliveryAttempts: db.collection('mealSummaryDeliveryAttempts'),
     };
 };
 
